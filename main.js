@@ -2,9 +2,6 @@
   "use strict";
 
   const DATA = window.PORTFOLIO_DATA;
-  const TOTAL_FRAMES = 100;
-  const FRAME_PREFIX = "assets/frames/f_";
-  const FRAME_EXT = ".webp";
 
   const THEME_PREVIEWS = {
     "day-sage": "assets/poster-day.webp",
@@ -13,30 +10,40 @@
     "mist-pine": "assets/poster-dusk.webp"
   };
 
+  // Exact sky/cloud edge colors sampled from hero-scrub.mp4 (0.0s -> 9.8s)
+  // so tall portrait / mobile "Desktop site" screens feather invisibly into the frame.
+  const AMBIENT_STOPS = [
+    { p: 0.0, top: [239, 241, 243], bot: [222, 226, 230] },
+    { p: 0.12, top: [236, 239, 241], bot: [215, 219, 224] },
+    { p: 0.25, top: [212, 177, 147], bot: [202, 182, 159] },
+    { p: 0.4, top: [184, 128, 95], bot: [192, 155, 118] },
+    { p: 0.55, top: [68, 62, 76], bot: [81, 72, 75] },
+    { p: 0.7, top: [31, 40, 58], bot: [44, 49, 56] },
+    { p: 0.85, top: [30, 38, 55], bot: [36, 40, 41] },
+    { p: 1.0, top: [29, 37, 55], bot: [29, 33, 29] }
+  ];
+
   const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
 
   let motionPaused = prefersReduced.matches;
-  const frames = new Array(TOTAL_FRAMES);
+  let videoReady = false;
+  let videoUnlocked = false;
   let targetProgress = 0;
   let currentProgress = 0;
+  let pendingSeekTime = null;
+  let lastSetTime = -1;
   let rafId = null;
   let isDraggingScrubber = false;
 
   // Floating hover preview spring state
-  const previewState = {
-    active: false,
-    tx: 0,
-    ty: 0,
-    cx: 0,
-    cy: 0,
-    raf: null
-  };
+  const previewState = { active: false, tx: 0, ty: 0, cx: 0, cy: 0, raf: null };
 
   const body = document.body;
-  const canvas = document.getElementById("cinema-canvas");
-  const ctx = canvas.getContext("2d", { alpha: false });
+  const video = document.getElementById("cinema-video");
+  const ambientBg = document.getElementById("cinema-ambient-bg");
   const fallbackImg = document.getElementById("cinema-fallback");
+  const heroSection = document.getElementById("intro");
   const vignette = document.getElementById("cinema-vignette");
   const metaTheme = document.getElementById("meta-theme-color");
   const motionToggle = document.getElementById("motion-toggle");
@@ -78,14 +85,11 @@
 
     const emailLink = document.getElementById("contact-email-link");
     if (emailLink) {
-      emailLink.replaceChildren(
-        document.createTextNode(`${DATA.profile.email} `),
-        Object.assign(document.createElement("span"), {
-          className: "arrow",
-          textContent: "↗"
-        })
-      );
-      emailLink.querySelector(".arrow")?.setAttribute("aria-hidden", "true");
+      const arrow = document.createElement("span");
+      arrow.className = "arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.textContent = "↗";
+      emailLink.replaceChildren(document.createTextNode(`${DATA.profile.email} `), arrow);
       emailLink.href = `mailto:${DATA.profile.email}`;
     }
 
@@ -209,116 +213,99 @@
     }
   }
 
-  /* ---------------- 2. Native 1920x1080 Crisp Frame Engine ---------------- */
-  function frameUrl(index) {
-    return `${FRAME_PREFIX}${String(index + 1).padStart(3, "0")}${FRAME_EXT}`;
+  /* ---------------- 2. Hardware-Accelerated 24fps Zero-B-Frame Video Scrub Engine ---------------- */
+  function lerpRGB(a, b, t) {
+    const r = Math.round(a[0] + (b[0] - a[0]) * t);
+    const g = Math.round(a[1] + (b[1] - a[1]) * t);
+    const bl = Math.round(a[2] + (b[2] - a[2]) * t);
+    return `rgb(${r}, ${g}, ${bl})`;
   }
 
-  function resizeCanvas() {
-    // Full crisp DPR scaling capped at 2x so 1080p frames stay razor-sharp without bloating GPU memory.
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.floor(window.innerWidth * dpr));
-    const h = Math.max(1, Math.floor(window.innerHeight * dpr));
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      drawFrameAtProgress(currentProgress);
-    }
+  function updateAmbientSky(p) {
+    if (!ambientBg) return;
+    let i = 0;
+    while (i < AMBIENT_STOPS.length - 2 && p > AMBIENT_STOPS[i + 1].p) i++;
+    const a = AMBIENT_STOPS[i];
+    const b = AMBIENT_STOPS[i + 1];
+    const t = Math.max(0, Math.min(1, (p - a.p) / (b.p - a.p || 1)));
+    ambientBg.style.setProperty("--sky-top", lerpRGB(a.top, b.top, t));
+    ambientBg.style.setProperty("--sky-bot", lerpRGB(a.bot, b.bot, t));
   }
 
-  function getNearestLoadedFrame(idx) {
-    if (frames[idx]) return frames[idx];
-    for (let d = 1; d < TOTAL_FRAMES; d++) {
-      if (idx - d >= 0 && frames[idx - d]) return frames[idx - d];
-      if (idx + d < TOTAL_FRAMES && frames[idx + d]) return frames[idx + d];
-    }
-    return null;
-  }
+  function setupVideo() {
+    if (!video) return;
 
-  function drawCoverImage(img, focalX, focalY) {
-    const cw = canvas.width;
-    const ch = canvas.height;
-    const iw = img.naturalWidth || img.width;
-    const ih = img.naturalHeight || img.height;
-    if (!iw || !ih) return;
-
-    const canvasRatio = cw / ch;
-    const imgRatio = iw / ih;
-    let drawW, drawH, offsetX, offsetY;
-
-    if (canvasRatio > imgRatio) {
-      drawW = cw;
-      drawH = cw / imgRatio;
-      offsetX = 0;
-      offsetY = (ch - drawH) * focalY;
-    } else {
-      drawH = ch;
-      drawW = ch * imgRatio;
-      offsetX = (cw - drawW) * focalX;
-      offsetY = 0;
-    }
-
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-  }
-
-  function drawFrameAtProgress(progress) {
-    if (motionPaused) return;
-    const p = Math.min(1, Math.max(0, progress));
-    const idx = Math.round(p * (TOTAL_FRAMES - 1));
-    const img = getNearestLoadedFrame(idx);
-    if (!img) return;
-
-    const isPortrait = window.innerHeight > window.innerWidth;
-    drawCoverImage(img, isPortrait ? 0.48 : 0.5, isPortrait ? 0.45 : 0.48);
-
-    if (!canvas.classList.contains("is-ready")) {
-      canvas.classList.add("is-ready");
-    }
-  }
-
-  function loadFrame(idx) {
-    return new Promise((resolve) => {
-      if (frames[idx]) {
-        resolve();
-        return;
+    const markReady = () => {
+      if (videoReady) return;
+      videoReady = true;
+      if (!motionPaused) {
+        video.classList.add("is-ready");
+        applySeek(currentProgress);
       }
-      const img = new Image();
-      img.decoding = "async";
-      img.onload = () => {
-        frames[idx] = img;
-        if (idx === 0 && !motionPaused) {
-          drawFrameAtProgress(currentProgress);
+    };
+
+    if (video.readyState >= 1) {
+      markReady();
+    } else {
+      video.addEventListener("loadedmetadata", markReady, { once: true });
+      video.addEventListener("canplay", markReady, { once: true });
+    }
+
+    // Drain latest queued seek immediately when the previous seek lands (zero piling up!)
+    video.addEventListener("seeked", () => {
+      if (pendingSeekTime !== null && !motionPaused) {
+        const next = pendingSeekTime;
+        pendingSeekTime = null;
+        if (Math.abs(video.currentTime - next) > 0.008) {
+          lastSetTime = next;
+          video.currentTime = next;
         }
-        resolve();
-      };
-      img.onerror = () => resolve();
-      img.src = frameUrl(idx);
+      }
     });
+
+    // Warm up mobile Safari / Chrome hardware decoder cleanly on first user gesture
+    const unlockDecoder = () => {
+      if (videoUnlocked || motionPaused) return;
+      videoUnlocked = true;
+      const playAttempt = video.play();
+      if (playAttempt && typeof playAttempt.then === "function") {
+        playAttempt
+          .then(() => {
+            video.pause();
+            applySeek(currentProgress);
+          })
+          .catch(() => {
+            videoUnlocked = false;
+          });
+      }
+    };
+    window.addEventListener("touchstart", unlockDecoder, { once: true, passive: true });
+    window.addEventListener("pointerdown", unlockDecoder, { once: true, passive: true });
   }
 
-  async function preloadFrames() {
-    if (motionPaused) return;
-    // Stride pass first so scrubbing covers Day -> Dusk -> Night instantaneously.
-    const stride = [];
-    for (let i = 0; i < TOTAL_FRAMES; i += 10) stride.push(i);
-    stride.push(TOTAL_FRAMES - 1);
-    await Promise.all(stride.map(loadFrame));
-    drawFrameAtProgress(currentProgress);
+  function applySeek(progress) {
+    if (!video || !videoReady || motionPaused) return;
+    const dur = video.duration;
+    if (!dur || !Number.isFinite(dur)) return;
 
-    // Fill remaining 1080p frames cleanly in parallel batches of 5.
-    const rest = [];
-    for (let i = 0; i < TOTAL_FRAMES; i++) {
-      if (!frames[i]) rest.push(i);
+    const clamped = Math.min(0.999, Math.max(0, progress));
+    const targetTime = clamped * dur;
+
+    if (Math.abs(targetTime - lastSetTime) < 0.004) return;
+
+    if (video.seeking) {
+      // Never stack concurrent H.264 seeks — just remember the freshest target time
+      pendingSeekTime = targetTime;
+      return;
     }
-    for (let i = 0; i < rest.length; i += 5) {
-      if (motionPaused) break;
-      await Promise.all(rest.slice(i, i + 5).map(loadFrame));
+
+    pendingSeekTime = null;
+    lastSetTime = targetTime;
+    try {
+      video.currentTime = targetTime;
+    } catch {
+      // Ignore transient NotSupportedError before metadata completes
     }
-    if (!motionPaused) drawFrameAtProgress(currentProgress);
   }
 
   /* ---------------- 3. Fluid Scroll Sync + Interactive Timeline Scrubber ---------------- */
@@ -342,7 +329,15 @@
     const dark = p > 0.14;
     body.classList.toggle("is-dark", dark);
 
-    // Subtle edge vignette only — keep the center 1080p frame crisp
+    updateAmbientSky(p);
+
+    // Fade Dawn hero smoothly out as the user scrolls past 14% so dark hero links never collide with the dark header
+    if (heroSection) {
+      const heroAlpha = Math.max(0, Math.min(1, 1 - Math.max(0, p - 0.04) * 6.5));
+      heroSection.style.setProperty("--hero-opacity", heroAlpha.toFixed(3));
+    }
+
+    // Subtle edge vignette only — keep the center 1080p film razor-sharp
     const tint = p < 0.15 ? 0 : Math.min(0.28, (p - 0.15) * 0.36);
     vignette.style.setProperty("--vig-tint", tint.toFixed(3));
 
@@ -372,14 +367,15 @@
 
   function tick() {
     const diff = targetProgress - currentProgress;
-    if (Math.abs(diff) > 0.0004) {
-      currentProgress += diff * 0.14;
-      drawFrameAtProgress(currentProgress);
+    if (Math.abs(diff) > 0.0005) {
+      // Responsive damping that stays crisp on both tiny slow scrolls and big flicks
+      currentProgress += diff * 0.24;
+      applySeek(currentProgress);
       syncUI(currentProgress);
       rafId = requestAnimationFrame(tick);
     } else {
       currentProgress = targetProgress;
-      drawFrameAtProgress(currentProgress);
+      applySeek(currentProgress);
       syncUI(currentProgress);
       rafId = null;
     }
@@ -391,35 +387,33 @@
     if (motionPaused) {
       currentProgress = targetProgress;
       syncUI(targetProgress);
-      if (fallbackImg) {
-        fallbackImg.src =
-          targetProgress < 0.22
-            ? "assets/poster-day.webp"
-            : targetProgress < 0.5
-              ? "assets/poster-dusk.webp"
-              : "assets/poster-night.webp";
-      }
+      updateFallbackImage(targetProgress);
       return;
     }
     if (!rafId) rafId = requestAnimationFrame(tick);
   }
 
-  // Click / drag anywhere on bottom timeline scrubber to scrub time & scroll fluidly
+  function updateFallbackImage(p) {
+    if (!fallbackImg) return;
+    const nextSrc =
+      p < 0.22
+        ? "assets/poster-day.webp"
+        : p < 0.5
+          ? "assets/poster-dusk.webp"
+          : "assets/poster-night.webp";
+    if (!fallbackImg.getAttribute("src")?.endsWith(nextSrc)) {
+      fallbackImg.src = nextSrc;
+    }
+  }
+
   if (scrubberRange) {
     const scrubTo = () => {
       const p = Number(scrubberRange.value) / 1000;
       targetProgress = p;
       currentProgress = p;
       window.scrollTo({ top: p * maxScrollY(), behavior: "instant" });
-      if (!motionPaused) drawFrameAtProgress(p);
-      else if (fallbackImg) {
-        fallbackImg.src =
-          p < 0.22
-            ? "assets/poster-day.webp"
-            : p < 0.5
-              ? "assets/poster-dusk.webp"
-              : "assets/poster-night.webp";
-      }
+      if (!motionPaused) applySeek(p);
+      else updateFallbackImage(p);
       syncUI(p);
     };
     scrubberRange.addEventListener("pointerdown", () => (isDraggingScrubber = true));
@@ -436,7 +430,9 @@
     motionToggle.setAttribute("title", label);
     if (motionLabel) motionLabel.textContent = motionPaused ? "Paused" : "Motion";
     if (motionPaused) {
-      canvas.classList.remove("is-ready");
+      video?.classList.remove("is-ready");
+    } else if (videoReady) {
+      video?.classList.add("is-ready");
     }
   }
 
@@ -448,20 +444,12 @@
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-      if (fallbackImg) {
-        fallbackImg.src =
-          targetProgress < 0.22
-            ? "assets/poster-day.webp"
-            : targetProgress < 0.5
-              ? "assets/poster-dusk.webp"
-              : "assets/poster-night.webp";
-      }
+      pendingSeekTime = null;
+      updateFallbackImage(currentProgress);
       announce("Scroll animation paused.");
     } else {
       if (fallbackImg) fallbackImg.src = "assets/poster-day.webp";
-      resizeCanvas();
-      preloadFrames();
-      drawFrameAtProgress(currentProgress);
+      applySeek(currentProgress);
       announce("Scroll animation resumed.");
     }
   });
@@ -469,10 +457,7 @@
   prefersReduced.addEventListener("change", (e) => {
     motionPaused = e.matches;
     updateMotionUI();
-    if (!motionPaused) {
-      resizeCanvas();
-      preloadFrames();
-    }
+    if (!motionPaused) applySeek(currentProgress);
   });
 
   /* ---------------- 4. Single-Active Navigation Tracking ---------------- */
@@ -523,7 +508,7 @@
     pick();
   }
 
-  /* ---------------- 5. Cursor-Following Preview & Magnetic Micro-Motion ---------------- */
+  /* ---------------- 5. Cursor-Following Preview & Magnetic Links ---------------- */
   function setupHoverPreview() {
     if (!finePointer.matches || !hoverPreview) return;
 
@@ -596,7 +581,6 @@
     const inquiryDialog = document.getElementById("inquiry-drawer");
     const mobileMenu = document.getElementById("mobile-menu");
 
-    // Safari fallback for closedby="any" light dismiss
     if (!("closedBy" in HTMLDialogElement.prototype)) {
       const outside = (e, dlg) => {
         const r = dlg.getBoundingClientRect();
@@ -611,7 +595,6 @@
       });
     }
 
-    // Invoker command fallback
     if (!("commandForElement" in HTMLButtonElement.prototype)) {
       document.getElementById("menu-open")?.addEventListener("click", () => mobileMenu?.showModal());
       document.getElementById("inquiry-open")?.addEventListener("click", () => inquiryDialog?.showModal());
@@ -744,7 +727,7 @@
   /* ---------------- Init ---------------- */
   hydrate();
   updateMotionUI();
-  resizeCanvas();
+  setupVideo();
 
   targetProgress = computeProgress();
   currentProgress = targetProgress;
@@ -754,9 +737,8 @@
   window.addEventListener(
     "resize",
     () => {
-      resizeCanvas();
       targetProgress = computeProgress();
-      drawFrameAtProgress(currentProgress);
+      syncUI(currentProgress);
     },
     { passive: true }
   );
@@ -767,8 +749,4 @@
   setupFiltersAndDrawers();
   setupRevealFallback();
   setupContact();
-
-  if (!motionPaused) {
-    preloadFrames();
-  }
 })();

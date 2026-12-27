@@ -23,8 +23,9 @@
 <body class="phase-day">
   <a href="#main-heading" class="skip-link visually-hidden">Skip to main content</a>
 
-  <!-- Unblurred, full-resolution 1920x1080 cinema stage -->
+  <!-- Crisp native 1920x1080 24fps zero-B-frame cinema stage -->
   <div class="cinema-stage" aria-hidden="true">
+    <div id="cinema-ambient-bg" class="cinema-ambient-bg"></div>
     <img
       id="cinema-fallback"
       class="cinema-fallback"
@@ -35,7 +36,20 @@
       fetchpriority="high"
       decoding="async"
     >
-    <canvas id="cinema-canvas" class="cinema-canvas" width="1920" height="1080"></canvas>
+    <video
+      id="cinema-video"
+      class="cinema-video"
+      src="assets/hero-scrub.mp4"
+      poster="assets/poster-day.webp"
+      width="1920"
+      height="1080"
+      muted
+      playsinline
+      preload="auto"
+      disablepictureinpicture
+      disableremoteplayback
+      tabindex="-1"
+    ></video>
     <div id="cinema-vignette" class="cinema-vignette"></div>
   </div>
 

@@ -115,18 +115,26 @@
 }
 
 @layer layout {
-  /* ---------------- Crisp Full-Bleed 1080p Cinema Stage ---------------- */
+  /* ---------------- Crisp Full-Bleed 1080p 24fps Cinema Stage ---------------- */
   .cinema-stage {
     position: fixed;
     inset: 0;
     z-index: 0;
     pointer-events: none;
     overflow: clip;
-    background: #eef1f3;
+    background: #eef0f2;
+  }
+
+  .cinema-ambient-bg {
+    --sky-top: #eef0f2;
+    --sky-bot: #bbc4cd;
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-top) 24%, var(--sky-bot) 76%, var(--sky-bot) 100%);
   }
 
   .cinema-fallback,
-  .cinema-canvas {
+  .cinema-video {
     position: absolute;
     inset: 0;
     inline-size: 100%;
@@ -135,13 +143,37 @@
     object-position: 50% 48%;
   }
 
-  .cinema-canvas {
+  .cinema-video {
     opacity: 0;
-    transition: opacity 0.3s ease;
+    transition: opacity 0.35s ease;
+    transform: translateZ(0);
   }
 
-  .cinema-canvas.is-ready {
+  .cinema-video.is-ready {
     opacity: 1;
+  }
+
+  body.reduced-motion .cinema-video {
+    display: none;
+  }
+
+  /* On tall portrait screens (regular phones AND phones in "Desktop site" mode),
+     show the FULL crisp 16:9 frame uncropped with soft vertical feather masks into
+     the live sky/cloud gradient — zero 2x zoom blur, zero cut-off standing person! */
+  @media (max-aspect-ratio: 9/10) {
+    .cinema-fallback,
+    .cinema-video {
+      inset-block-start: 46%;
+      inset-block-end: auto;
+      inset-inline: 0;
+      inline-size: 100%;
+      block-size: auto;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      transform: translate3d(0, -50%, 0);
+      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
+      mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
+    }
   }
 
   /* Directional feathering only — ZERO blur filter across the video! */
@@ -158,7 +190,7 @@
       ),
       radial-gradient(
         ellipse 88% 72% at 50% 46%,
-        transparent 38%,
+        transparent 42%,
         rgba(8, 12, 20, var(--vig-tint)) 100%
       );
     transition: background-color 0.35s ease;
@@ -421,13 +453,24 @@
 
   /* ---------------- SCENE 01: DAWN HERO ---------------- */
   .scene-hero {
-    min-block-size: 100dvh;
+    min-block-size: min(100dvh, 58rem);
     display: grid;
     grid-template-rows: auto 1fr auto;
     padding-block-start: calc(3.8rem + clamp(1.25rem, 4dvh, 3.25rem));
     padding-block-end: calc(var(--scrubber-h) + clamp(1rem, 3dvh, 2.25rem));
     padding-inline: var(--gutter);
     color: var(--day-ink);
+    opacity: var(--hero-opacity, 1);
+    transition: opacity 0.18s linear;
+  }
+
+  @media (max-aspect-ratio: 9/10) {
+    .scene-hero {
+      min-block-size: 100dvh;
+    }
+    .hero-window {
+      min-block-size: clamp(14rem, 58vw, 38rem);
+    }
   }
 
   .hero-top {
@@ -517,7 +560,7 @@
     align-items: start;
   }
 
-  @media (min-width: 56rem) {
+  @media (min-width: 56rem) and (min-aspect-ratio: 4/5) {
     .manifesto-layout {
       grid-template-columns: 1.45fr 1fr;
     }
@@ -714,7 +757,7 @@
     display: none;
   }
 
-  @media (min-width: 52rem) {
+  @media (min-width: 52rem) and (min-aspect-ratio: 4/5) {
     .ledger-row {
       grid-template-columns: 3.5rem minmax(0, 1.35fr) minmax(0, 1fr) 10.5rem 2.25rem;
       align-items: center;
@@ -766,7 +809,7 @@
     transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), color 0.3s ease;
   }
 
-  @media (min-width: 52rem) {
+  @media (min-width: 52rem) and (min-aspect-ratio: 4/5) {
     .ledger-summary,
     .ledger-meta {
       display: block;
@@ -882,7 +925,7 @@
     border-block-end: 1px solid var(--night-line);
   }
 
-  @media (min-width: 52rem) {
+  @media (min-width: 52rem) and (min-aspect-ratio: 4/5) {
     .journey-row {
       grid-template-columns: 12rem minmax(0, 1.1fr) minmax(0, 1.4fr);
       align-items: baseline;
