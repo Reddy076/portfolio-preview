@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your Name — Selected Works</title>
+  <meta name="description" content="Sleek, scroll-reactive portfolio experience built around an atmospheric Day-to-Night visual journey.">
+  <meta name="theme-color" content="#EFF1F3" id="meta-theme-color">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='10.5' r='7.2' fill='%232c5a34'/%3E%3Cpath d='M13 16h2v6.2c2.9.2 5.4.8 7.5 1.8H5.5c2.1-1 4.6-1.6 7.5-1.8V16Z' fill='%23161e1a'/%3E%3C/svg%3E">
+
+  <!-- Crisp native 1080p first frame for instant LCP -->
+  <link rel="preload" as="image" href="assets/poster-day.webp" type="image/webp" fetchpriority="high">
+
+  <!-- Sleek neo-grotesque + editorial italic serif + crisp tabular mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="data.js"></script>
+  <script defer src="main.js"></script>
+</head>
+<body class="phase-day">
+  <a href="#main-heading" class="skip-link visually-hidden">Skip to main content</a>
+
+  <!-- Unblurred, full-resolution 1920x1080 cinema stage -->
+  <div class="cinema-stage" aria-hidden="true">
+    <img
+      id="cinema-fallback"
+      class="cinema-fallback"
+      src="assets/poster-day.webp"
+      alt=""
+      width="1920"
+      height="1080"
+      fetchpriority="high"
+      decoding="async"
+    >
+    <canvas id="cinema-canvas" class="cinema-canvas" width="1920" height="1080"></canvas>
+    <div id="cinema-vignette" class="cinema-vignette"></div>
+  </div>
+
+  <!-- Borderless floating navigation -->
+  <header id="site-header" class="site-header">
+    <a href="#intro" class="brand" aria-label="Home">
+      <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true" width="18" height="18">
+        <circle cx="14" cy="10.5" r="7" fill="currentColor"></circle>
+        <path d="M13.1 16h1.8v6.2c2.8.2 5.4.8 7.6 1.8H5.5c2.2-1 4.8-1.6 7.6-1.8V16Z" fill="currentColor"></path>
+      </svg>
+      <span id="brand-name">Your Name</span>
+    </a>
+
+    <nav class="primary-nav" aria-label="Primary">
+      <ul class="nav-list">
+        <li><a href="#about" class="nav-link">About</a></li>
+        <li><a href="#work" class="nav-link">Work</a></li>
+        <li><a href="#journey" class="nav-link">Journey</a></li>
+        <li><a href="#contact" class="nav-link">Contact</a></li>
+      </ul>
+    </nav>
+
+    <div class="header-actions">
+      <button
+        type="button"
+        id="motion-toggle"
+        class="text-toggle"
+        aria-label="Pause scroll animation"
+        title="Pause scroll animation"
+      >
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="motion-label">Motion</span>
+      </button>
+
+      <button
+        type="button"
+        id="menu-open"
+        class="menu-trigger"
+        aria-label="Open navigation menu"
+        command="show-modal"
+        commandfor="mobile-menu"
+      >
+        Menu
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- SCENE 01 — DAWN (Unobstructed hilltop center, airy editorial type above) -->
+    <section id="intro" class="scene scene-hero">
+      <div class="hero-top">
+        <p id="hero-eyebrow" class="micro-label">Portfolio Shell · 2026</p>
+        <h1 id="main-heading" class="hero-display" tabindex="-1">
+          <span id="hero-line1">Your Name</span>
+          <em id="hero-italic" class="serif-italic">builds fluid</em>
+          <span id="hero-line2">digital worlds.</span>
+        </h1>
+        <p id="hero-tagline" class="hero-subline">
+          A single-line introduction explaining your craft, curiosity, and what you build.
+        </p>
+      </div>
+
+      <div class="hero-window" aria-hidden="true"></div>
+
+      <div class="hero-foot">
+        <p id="hero-role" class="micro-label muted">Creative Developer &amp; Designer — Your City, Country</p>
+        <div class="hero-links">
+          <a href="#work" class="hairline-link magnetic">Selected work <span aria-hidden="true">↘</span></a>
+          <a href="#contact" class="hairline-link magnetic">Get in touch <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Open film interlude so daylight smoothly turns golden hour without boxes -->
+    <div class="film-interlude" aria-hidden="true"></div>
+
+    <!-- SCENE 02 — GOLDEN HOUR / MANIFESTO (Open edge-to-edge typography, zero card box) -->
+    <section id="about" class="scene scene-about">
+      <div class="editorial-wrap">
+        <div class="chapter-kicker reveal">
+          <span class="mono-num">01</span>
+          <span class="micro-label">About &amp; Philosophy</span>
+        </div>
+
+        <div class="manifesto-layout">
+          <div class="manifesto-left reveal">
+            <h2 id="about-manifesto" class="manifesto-statement"></h2>
+            <p id="about-bio" class="editorial-body"></p>
+          </div>
+
+          <div class="manifesto-right reveal">
+            <dl id="about-stats" class="hairline-stats"></dl>
+            <div id="capabilities-list" class="capabilities-rows"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="film-interlude film-interlude-sm" aria-hidden="true"></div>
+
+    <!-- SCENE 03 — DUSK / SELECTED WORK (Full-width kinetic hairline ledger + floating hover preview) -->
+    <section id="work" class="scene scene-work">
+      <div class="editorial-wrap">
+        <div class="work-header reveal">
+          <div class="chapter-kicker">
+            <span class="mono-num">02</span>
+            <span class="micro-label">Selected Work</span>
+          </div>
+
+          <div class="filter-links" role="group" aria-label="Filter projects by category">
+            <button type="button" class="filter-link is-active" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="filter-link" data-filter="web" aria-pressed="false">Web</button>
+            <button type="button" class="filter-link" data-filter="motion" aria-pressed="false">Motion</button>
+            <button type="button" class="filter-link" data-filter="product" aria-pressed="false">Product</button>
+          </div>
+        </div>
+
+        <p class="shell-whisper reveal">Shell preview — hover to peek, select any row for full case study.</p>
+
+        <div id="projects-ledger" class="projects-ledger"></div>
+      </div>
+    </section>
+
+    <!-- SCENE 04 — STARRY NIGHT / JOURNEY (Minimal open ledger) -->
+    <section id="journey" class="scene scene-journey">
+      <div class="editorial-wrap">
+        <div class="chapter-kicker reveal">
+          <span class="mono-num">03</span>
+          <span class="micro-label">Journey</span>
+        </div>
+
+        <ol id="journey-ledger" class="journey-ledger reveal"></ol>
+      </div>
+    </section>
+
+    <!-- SCENE 05 — DEEP HORIZON / CONTACT (Monumental email + slide-over inquiry drawer) -->
+    <section id="contact" class="scene scene-contact">
+      <div class="editorial-wrap">
+        <div class="chapter-kicker reveal">
+          <span class="mono-num">04</span>
+          <span class="micro-label">Contact</span>
+        </div>
+
+        <p id="contact-availability" class="availability-line reveal">Available for selected work &amp; roles</p>
+
+        <a id="contact-email-link" href="mailto:hello@yourdomain.com" class="monumental-email magnetic reveal">
+          hello@yourdomain.com <span class="arrow" aria-hidden="true">↗</span>
+        </a>
+
+        <div class="contact-actions reveal">
+          <button
+            type="button"
+            id="inquiry-open"
+            class="hairline-link magnetic"
+            command="show-modal"
+            commandfor="inquiry-drawer"
+          >
+            Write an inquiry <span aria-hidden="true">→</span>
+          </button>
+          <button type="button" id="copy-email-btn" class="micro-action">Copy address</button>
+          <span id="copy-feedback" class="copy-feedback" aria-hidden="true"></span>
+        </div>
+
+        <div class="horizon-footer reveal">
+          <ul id="social-links" class="social-row"></ul>
+          <p id="footer-copy" class="micro-label muted">© 2026 Your Name · Edit data.js to populate</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Cursor-following crisp hover preview (desktop pointers only) -->
+  <div id="hover-preview" class="hover-preview" aria-hidden="true">
+    <div id="hover-preview-img" class="hover-preview-img"></div>
+    <div class="hover-preview-caption">
+      <span id="hover-preview-role"></span>
+      <span id="hover-preview-summary"></span>
+    </div>
+  </div>
+
+  <!-- Razor-thin interactive bottom film timeline scrubber -->
+  <div id="film-scrubber" class="film-scrubber" role="region" aria-label="Scene timeline scrubber">
+    <div class="scrubber-readout">
+      <span id="scrub-time" class="mono-num">00:00</span>
+      <span id="scrub-phase" class="micro-label">Dawn</span>
+    </div>
+
+    <div class="scrubber-track-wrap">
+      <div class="scrubber-track-bg" aria-hidden="true"></div>
+      <div id="scrubber-track-fill" class="scrubber-track-fill" aria-hidden="true"></div>
+      <input
+        id="scrubber-range"
+        class="scrubber-range"
+        type="range"
+        min="0"
+        max="1000"
+        value="0"
+        aria-label="Scrub Day to Night timeline"
+      >
+    </div>
+
+    <a href="#about" id="scrubber-action" class="scrubber-action micro-label">Scroll ↓</a>
+  </div>
+
+  <!-- Mobile Full-Height Navigation Sheet -->
+  <dialog id="mobile-menu" class="sheet-menu" closedby="any" aria-label="Site navigation">
+    <div class="sheet-menu-inner">
+      <div class="sheet-top">
+        <span class="micro-label">Navigate</span>
+        <form method="dialog">
+          <button type="submit" class="menu-trigger" aria-label="Close navigation menu">Close</button>
+        </form>
+      </div>
+      <nav aria-label="Mobile navigation">
+        <ul class="sheet-nav">
+          <li><a href="#intro" class="sheet-link"><span class="mono-num">00</span> Dawn</a></li>
+          <li><a href="#about" class="sheet-link"><span class="mono-num">01</span> About</a></li>
+          <li><a href="#work" class="sheet-link"><span class="mono-num">02</span> Work</a></li>
+          <li><a href="#journey" class="sheet-link"><span class="mono-num">03</span> Journey</a></li>
+          <li><a href="#contact" class="sheet-link"><span class="mono-num">04</span> Contact</a></li>
+        </ul>
+      </nav>
+    </div>
+  </dialog>
+
+  <!-- Sleek Edge-Anchored Slide-Over Case Study Curtain (<dialog>) -->
+  <dialog id="project-dialog" class="drawer-dialog" closedby="any" aria-labelledby="dialog-title">
+    <div class="drawer-inner">
+      <div class="drawer-head">
+        <div>
+          <p id="dialog-meta" class="micro-label amber"></p>
+          <h1 id="dialog-title" class="drawer-title"></h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="drawer-close" aria-label="Close case study" autofocus>Close ×</button>
+        </form>
+      </div>
+
+      <div id="dialog-visual" class="drawer-visual" aria-hidden="true"></div>
+
+      <dl class="drawer-meta-row">
+        <div><dt>Role</dt><dd id="dialog-role"></dd></div>
+        <div><dt>Year</dt><dd id="dialog-year"></dd></div>
+        <div><dt>Stack</dt><dd id="dialog-stack"></dd></div>
+      </dl>
+
+      <div class="drawer-sections">
+        <div class="drawer-block">
+          <h2>Overview</h2>
+          <p id="dialog-overview"></p>
+        </div>
+        <div class="drawer-block">
+          <h2>Challenge</h2>
+          <p id="dialog-challenge"></p>
+        </div>
+        <div class="drawer-block">
+          <h2>Approach</h2>
+          <p id="dialog-approach"></p>
+        </div>
+        <div class="drawer-block">
+          <h2>Outcome</h2>
+          <p id="dialog-outcome"></p>
+        </div>
+      </div>
+
+      <div class="drawer-actions">
+        <a id="dialog-live" href="#" class="hairline-link light">Live Demo ↗</a>
+        <a id="dialog-repo" href="#" class="hairline-link light">Source Code ↗</a>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Minimal Inquiry Slide-Over Drawer (<dialog>) -->
+  <dialog id="inquiry-drawer" class="drawer-dialog drawer-narrow" closedby="any" aria-labelledby="inquiry-title">
+    <div class="drawer-inner">
+      <div class="drawer-head">
+        <div>
+          <p class="micro-label amber">Inquiry</p>
+          <h1 id="inquiry-title" class="drawer-title">Start a conversation.</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="drawer-close" aria-label="Close inquiry drawer" autofocus>Close ×</button>
+        </form>
+      </div>
+
+      <p class="drawer-note">
+        Shell form preview — connect Formspree, Web3Forms, or Netlify Forms after inserting your data.
+      </p>
+
+      <form id="contact-form" class="minimal-form" novalidate>
+        <div class="underline-field">
+          <label for="sender-name">Your name</label>
+          <input id="sender-name" name="name" type="text" autocomplete="name" required placeholder="Alex Morgan">
+        </div>
+        <div class="underline-field">
+          <label for="sender-email">Email address</label>
+          <input id="sender-email" name="email" type="email" inputmode="email" autocomplete="email" required placeholder="alex@example.com">
+        </div>
+        <div class="underline-field">
+          <label for="sender-message">Project or message</label>
+          <textarea id="sender-message" name="message" rows="4" required placeholder="Tell me briefly about what you're building..."></textarea>
+        </div>
+        <button type="submit" class="submit-line-btn">Send message →</button>
+        <p id="form-status" class="form-status" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </dialog>
+
+  <div id="live-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
