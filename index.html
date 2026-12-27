@@ -4,14 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Your Name — Selected Works</title>
-  <meta name="description" content="Sleek, scroll-reactive portfolio experience built around an atmospheric Day-to-Night visual journey.">
+  <meta name="description" content="Cinematic scroll-driven portfolio with pinned 3D scene beats, depth-zoom typography, and atmospheric storytelling.">
   <meta name="theme-color" content="#EFF1F3" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='10.5' r='7.2' fill='%232c5a34'/%3E%3Cpath d='M13 16h2v6.2c2.9.2 5.4.8 7.5 1.8H5.5c2.1-1 4.6-1.6 7.5-1.8V16Z' fill='%23161e1a'/%3E%3C/svg%3E">
 
-  <!-- Crisp native 1080p first frame for instant LCP -->
   <link rel="preload" as="image" href="assets/poster-day.webp" type="image/webp" fetchpriority="high">
 
-  <!-- Sleek neo-grotesque + editorial italic serif + crisp tabular mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -23,7 +21,10 @@
 <body class="phase-day">
   <a href="#main-heading" class="skip-link visually-hidden">Skip to main content</a>
 
-  <!-- Crisp native 1920x1080 24fps zero-B-frame cinema stage -->
+  <!-- Invisible vertical scroll track driving the pinned 3D timeline (0% -> 100%) -->
+  <div id="scroll-track" class="scroll-track" aria-hidden="true"></div>
+
+  <!-- Layer 0–2: Fixed cinema video + ambient sky + subtle foreground atmosphere -->
   <div class="cinema-stage" aria-hidden="true">
     <div id="cinema-ambient-bg" class="cinema-ambient-bg"></div>
     <img
@@ -51,11 +52,12 @@
       tabindex="-1"
     ></video>
     <div id="cinema-vignette" class="cinema-vignette"></div>
+    <canvas id="atmosphere-canvas" class="atmosphere-canvas"></canvas>
   </div>
 
-  <!-- Borderless floating navigation -->
+  <!-- Borderless floating navigation (jumps smoothly to each pinned scene hold) -->
   <header id="site-header" class="site-header">
-    <a href="#intro" class="brand" aria-label="Home">
+    <a href="#intro" class="brand" data-beat="intro" aria-label="Home">
       <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true" width="18" height="18">
         <circle cx="14" cy="10.5" r="7" fill="currentColor"></circle>
         <path d="M13.1 16h1.8v6.2c2.8.2 5.4.8 7.6 1.8H5.5c2.2-1 4.8-1.6 7.6-1.8V16Z" fill="currentColor"></path>
@@ -65,10 +67,10 @@
 
     <nav class="primary-nav" aria-label="Primary">
       <ul class="nav-list">
-        <li><a href="#about" class="nav-link">About</a></li>
-        <li><a href="#work" class="nav-link">Work</a></li>
-        <li><a href="#journey" class="nav-link">Journey</a></li>
-        <li><a href="#contact" class="nav-link">Contact</a></li>
+        <li><a href="#about" class="nav-link" data-beat="about">About</a></li>
+        <li><a href="#work" class="nav-link" data-beat="work">Work</a></li>
+        <li><a href="#journey" class="nav-link" data-beat="journey">Journey</a></li>
+        <li><a href="#contact" class="nav-link" data-beat="contact">Contact</a></li>
       </ul>
     </nav>
 
@@ -77,8 +79,8 @@
         type="button"
         id="motion-toggle"
         class="text-toggle"
-        aria-label="Pause scroll animation"
-        title="Pause scroll animation"
+        aria-label="Pause cinematic motion"
+        title="Pause cinematic motion"
       >
         <span class="status-dot" aria-hidden="true"></span>
         <span class="motion-label">Motion</span>
@@ -97,10 +99,12 @@
     </div>
   </header>
 
-  <main>
-    <!-- SCENE 01 — DAWN (Unobstructed hilltop center, airy editorial type above) -->
-    <section id="intro" class="scene scene-hero">
-      <div class="hero-top">
+  <!-- Pinned Scene Viewport: all 5 beats occupy the exact same 100dvh camera frame -->
+  <main id="scene-stage" class="scene-stage">
+
+    <!-- BEAT 00 — DAWN (Upper sky headline, unobstructed central hill, bottom hairline links) -->
+    <section id="intro" class="beat beat-intro" data-beat="intro" aria-label="Introduction">
+      <div class="intro-top depth-layer">
         <p id="hero-eyebrow" class="micro-label">Portfolio Shell · 2026</p>
         <h1 id="main-heading" class="hero-display" tabindex="-1">
           <span id="hero-line1">Your Name</span>
@@ -112,53 +116,40 @@
         </p>
       </div>
 
-      <div class="hero-window" aria-hidden="true"></div>
-
-      <div class="hero-foot">
+      <div class="intro-foot depth-layer-slow">
         <p id="hero-role" class="micro-label muted">Creative Developer &amp; Designer — Your City, Country</p>
-        <div class="hero-links">
-          <a href="#work" class="hairline-link magnetic">Selected work <span aria-hidden="true">↘</span></a>
-          <a href="#contact" class="hairline-link magnetic">Get in touch <span aria-hidden="true">→</span></a>
+        <div class="intro-links">
+          <a href="#work" class="hairline-link magnetic" data-beat="work">Selected work <span aria-hidden="true">↘</span></a>
+          <a href="#contact" class="hairline-link magnetic" data-beat="contact">Get in touch <span aria-hidden="true">→</span></a>
         </div>
       </div>
     </section>
 
-    <!-- Open film interlude so daylight smoothly turns golden hour without boxes -->
-    <div class="film-interlude" aria-hidden="true"></div>
-
-    <!-- SCENE 02 — GOLDEN HOUR / MANIFESTO (Open edge-to-edge typography, zero card box) -->
-    <section id="about" class="scene scene-about">
-      <div class="editorial-wrap">
-        <div class="chapter-kicker reveal">
+    <!-- BEAT 01 — GOLDEN HOUR / ABOUT (Flanks left & right of untouched central tree + person) -->
+    <section id="about" class="beat beat-about" data-beat="about" aria-label="About and philosophy">
+      <div class="flank flank-left depth-layer">
+        <div class="chapter-kicker">
           <span class="mono-num">01</span>
-          <span class="micro-label">About &amp; Philosophy</span>
+          <span class="micro-label">About</span>
         </div>
+        <h2 id="about-manifesto" class="flank-manifesto"></h2>
+        <p id="about-bio" class="flank-body"></p>
+      </div>
 
-        <div class="manifesto-layout">
-          <div class="manifesto-left reveal">
-            <h2 id="about-manifesto" class="manifesto-statement"></h2>
-            <p id="about-bio" class="editorial-body"></p>
-          </div>
-
-          <div class="manifesto-right reveal">
-            <dl id="about-stats" class="hairline-stats"></dl>
-            <div id="capabilities-list" class="capabilities-rows"></div>
-          </div>
-        </div>
+      <div class="flank flank-right depth-layer-alt">
+        <dl id="about-stats" class="flank-stats"></dl>
+        <div id="capabilities-list" class="flank-caps"></div>
       </div>
     </section>
 
-    <div class="film-interlude film-interlude-sm" aria-hidden="true"></div>
-
-    <!-- SCENE 03 — DUSK / SELECTED WORK (Full-width kinetic hairline ledger + floating hover preview) -->
-    <section id="work" class="scene scene-work">
-      <div class="editorial-wrap">
-        <div class="work-header reveal">
+    <!-- BEAT 02 — TWILIGHT / SELECTED WORK (Left starry negative space; right tree + person unobstructed) -->
+    <section id="work" class="beat beat-work" data-beat="work" aria-label="Selected work">
+      <div class="work-zone depth-layer">
+        <div class="work-top">
           <div class="chapter-kicker">
             <span class="mono-num">02</span>
             <span class="micro-label">Selected Work</span>
           </div>
-
           <div class="filter-links" role="group" aria-label="Filter projects by category">
             <button type="button" class="filter-link is-active" data-filter="all" aria-pressed="true">All</button>
             <button type="button" class="filter-link" data-filter="web" aria-pressed="false">Web</button>
@@ -166,44 +157,48 @@
             <button type="button" class="filter-link" data-filter="product" aria-pressed="false">Product</button>
           </div>
         </div>
-
-        <p class="shell-whisper reveal">Shell preview — hover to peek, select any row for full case study.</p>
-
-        <div id="projects-ledger" class="projects-ledger"></div>
+        <p class="shell-whisper">Select any project for the full case study.</p>
+        <div id="projects-ledger" class="compact-ledger"></div>
       </div>
+
+      <aside class="work-peek depth-layer-alt" aria-hidden="true">
+        <div id="work-peek-plate" class="work-peek-plate">
+          <div id="work-peek-img" class="work-peek-img"></div>
+          <div class="work-peek-meta">
+            <span id="work-peek-role" class="micro-label amber"></span>
+            <span id="work-peek-summary"></span>
+          </div>
+        </div>
+      </aside>
     </section>
 
-    <!-- SCENE 04 — STARRY NIGHT / JOURNEY (Minimal open ledger) -->
-    <section id="journey" class="scene scene-journey">
-      <div class="editorial-wrap">
-        <div class="chapter-kicker reveal">
+    <!-- BEAT 03 — STARRY NIGHT / JOURNEY (Left starry flank; tree + person open on right) -->
+    <section id="journey" class="beat beat-journey" data-beat="journey" aria-label="Journey and experience">
+      <div class="journey-zone depth-layer">
+        <div class="chapter-kicker">
           <span class="mono-num">03</span>
           <span class="micro-label">Journey</span>
         </div>
-
-        <ol id="journey-ledger" class="journey-ledger reveal"></ol>
+        <ol id="journey-ledger" class="compact-journey"></ol>
       </div>
     </section>
 
-    <!-- SCENE 05 — DEEP HORIZON / CONTACT (Monumental email + slide-over inquiry drawer) -->
-    <section id="contact" class="scene scene-contact">
-      <div class="editorial-wrap">
-        <div class="chapter-kicker reveal">
+    <!-- BEAT 04 — DEEP NIGHT / CONTACT (Upper starry arc above canopy + clean horizon row) -->
+    <section id="contact" class="beat beat-contact" data-beat="contact" aria-label="Contact">
+      <div class="contact-top depth-layer">
+        <div class="chapter-kicker">
           <span class="mono-num">04</span>
           <span class="micro-label">Contact</span>
         </div>
-
-        <p id="contact-availability" class="availability-line reveal">Available for selected work &amp; roles</p>
-
-        <a id="contact-email-link" href="mailto:hello@yourdomain.com" class="monumental-email magnetic reveal">
+        <p id="contact-availability" class="availability-line">Available for selected work &amp; roles</p>
+        <a id="contact-email-link" href="mailto:hello@yourdomain.com" class="monumental-email magnetic">
           hello@yourdomain.com <span class="arrow" aria-hidden="true">↗</span>
         </a>
-
-        <div class="contact-actions reveal">
+        <div class="contact-actions">
           <button
             type="button"
             id="inquiry-open"
-            class="hairline-link magnetic"
+            class="hairline-link light magnetic"
             command="show-modal"
             commandfor="inquiry-drawer"
           >
@@ -212,23 +207,26 @@
           <button type="button" id="copy-email-btn" class="micro-action">Copy address</button>
           <span id="copy-feedback" class="copy-feedback" aria-hidden="true"></span>
         </div>
+      </div>
 
-        <div class="horizon-footer reveal">
-          <ul id="social-links" class="social-row"></ul>
-          <p id="footer-copy" class="micro-label muted">© 2026 Your Name · Edit data.js to populate</p>
-        </div>
+      <div class="contact-foot depth-layer-slow">
+        <ul id="social-links" class="social-row"></ul>
+        <p id="footer-copy" class="micro-label muted">© 2026 Your Name · Edit data.js to populate</p>
       </div>
     </section>
+
   </main>
 
-  <!-- Cursor-following crisp hover preview (desktop pointers only) -->
-  <div id="hover-preview" class="hover-preview" aria-hidden="true">
-    <div id="hover-preview-img" class="hover-preview-img"></div>
-    <div class="hover-preview-caption">
-      <span id="hover-preview-role"></span>
-      <span id="hover-preview-summary"></span>
-    </div>
-  </div>
+  <!-- Right-side subtle scene indicator ticks (desktop) -->
+  <nav class="beat-rail" aria-label="Scene chapters">
+    <ol class="beat-dots">
+      <li><button type="button" class="beat-dot is-active" data-beat="intro"><span class="visually-hidden">Dawn — Intro</span><span class="beat-caption" aria-hidden="true">Dawn</span></button></li>
+      <li><button type="button" class="beat-dot" data-beat="about"><span class="visually-hidden">Golden Hour — About</span><span class="beat-caption" aria-hidden="true">About</span></button></li>
+      <li><button type="button" class="beat-dot" data-beat="work"><span class="visually-hidden">Twilight — Work</span><span class="beat-caption" aria-hidden="true">Work</span></button></li>
+      <li><button type="button" class="beat-dot" data-beat="journey"><span class="visually-hidden">Night — Journey</span><span class="beat-caption" aria-hidden="true">Journey</span></button></li>
+      <li><button type="button" class="beat-dot" data-beat="contact"><span class="visually-hidden">Horizon — Contact</span><span class="beat-caption" aria-hidden="true">Contact</span></button></li>
+    </ol>
+  </nav>
 
   <!-- Razor-thin interactive bottom film timeline scrubber -->
   <div id="film-scrubber" class="film-scrubber" role="region" aria-label="Scene timeline scrubber">
@@ -251,31 +249,31 @@
       >
     </div>
 
-    <a href="#about" id="scrubber-action" class="scrubber-action micro-label">Scroll ↓</a>
+    <button type="button" id="scrubber-action" class="scrubber-action micro-label" data-beat="about">Scroll ↓</button>
   </div>
 
-  <!-- Mobile Full-Height Navigation Sheet -->
+  <!-- Mobile Navigation Sheet -->
   <dialog id="mobile-menu" class="sheet-menu" closedby="any" aria-label="Site navigation">
     <div class="sheet-menu-inner">
       <div class="sheet-top">
-        <span class="micro-label">Navigate</span>
+        <span class="micro-label">Scenes</span>
         <form method="dialog">
           <button type="submit" class="menu-trigger" aria-label="Close navigation menu">Close</button>
         </form>
       </div>
       <nav aria-label="Mobile navigation">
         <ul class="sheet-nav">
-          <li><a href="#intro" class="sheet-link"><span class="mono-num">00</span> Dawn</a></li>
-          <li><a href="#about" class="sheet-link"><span class="mono-num">01</span> About</a></li>
-          <li><a href="#work" class="sheet-link"><span class="mono-num">02</span> Work</a></li>
-          <li><a href="#journey" class="sheet-link"><span class="mono-num">03</span> Journey</a></li>
-          <li><a href="#contact" class="sheet-link"><span class="mono-num">04</span> Contact</a></li>
+          <li><a href="#intro" class="sheet-link" data-beat="intro"><span class="mono-num">00</span> Dawn</a></li>
+          <li><a href="#about" class="sheet-link" data-beat="about"><span class="mono-num">01</span> About</a></li>
+          <li><a href="#work" class="sheet-link" data-beat="work"><span class="mono-num">02</span> Work</a></li>
+          <li><a href="#journey" class="sheet-link" data-beat="journey"><span class="mono-num">03</span> Journey</a></li>
+          <li><a href="#contact" class="sheet-link" data-beat="contact"><span class="mono-num">04</span> Contact</a></li>
         </ul>
       </nav>
     </div>
   </dialog>
 
-  <!-- Sleek Edge-Anchored Slide-Over Case Study Curtain (<dialog>) -->
+  <!-- Sleek Slide-Over Case Study Curtain -->
   <dialog id="project-dialog" class="drawer-dialog" closedby="any" aria-labelledby="dialog-title">
     <div class="drawer-inner">
       <div class="drawer-head">
@@ -297,22 +295,10 @@
       </dl>
 
       <div class="drawer-sections">
-        <div class="drawer-block">
-          <h2>Overview</h2>
-          <p id="dialog-overview"></p>
-        </div>
-        <div class="drawer-block">
-          <h2>Challenge</h2>
-          <p id="dialog-challenge"></p>
-        </div>
-        <div class="drawer-block">
-          <h2>Approach</h2>
-          <p id="dialog-approach"></p>
-        </div>
-        <div class="drawer-block">
-          <h2>Outcome</h2>
-          <p id="dialog-outcome"></p>
-        </div>
+        <div class="drawer-block"><h2>Overview</h2><p id="dialog-overview"></p></div>
+        <div class="drawer-block"><h2>Challenge</h2><p id="dialog-challenge"></p></div>
+        <div class="drawer-block"><h2>Approach</h2><p id="dialog-approach"></p></div>
+        <div class="drawer-block"><h2>Outcome</h2><p id="dialog-outcome"></p></div>
       </div>
 
       <div class="drawer-actions">
@@ -322,7 +308,7 @@
     </div>
   </dialog>
 
-  <!-- Minimal Inquiry Slide-Over Drawer (<dialog>) -->
+  <!-- Minimal Inquiry Slide-Over Drawer -->
   <dialog id="inquiry-drawer" class="drawer-dialog drawer-narrow" closedby="any" aria-labelledby="inquiry-title">
     <div class="drawer-inner">
       <div class="drawer-head">

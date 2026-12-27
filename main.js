@@ -11,17 +11,26 @@
   };
 
   // Exact sky/cloud edge colors sampled from hero-scrub.mp4 (0.0s -> 9.8s)
-  // so tall portrait / mobile "Desktop site" screens feather invisibly into the frame.
   const AMBIENT_STOPS = [
     { p: 0.0, top: [239, 241, 243], bot: [222, 226, 230] },
     { p: 0.12, top: [236, 239, 241], bot: [215, 219, 224] },
     { p: 0.25, top: [212, 177, 147], bot: [202, 182, 159] },
     { p: 0.4, top: [184, 128, 95], bot: [192, 155, 118] },
-    { p: 0.55, top: [68, 62, 76], bot: [81, 72, 75] },
+    { p: 0.55, top: [46, 49, 64], bot: [68, 62, 66] },
     { p: 0.7, top: [31, 40, 58], bot: [44, 49, 56] },
     { p: 0.85, top: [30, 38, 55], bot: [36, 40, 41] },
     { p: 1.0, top: [29, 37, 55], bot: [29, 33, 29] }
   ];
+
+  // Pinned 3D Scene Beats timeline synced straight to video moments:
+  // [enterStart, enterEnd, exitStart, exitEnd, jumpTarget]
+  const BEATS = {
+    intro:   { es: -0.2, ee: -0.05, xs: 0.08, xe: 0.19, jump: 0.0,  next: "about" },
+    about:   { es: 0.16, ee: 0.25,  xs: 0.37, xe: 0.46, jump: 0.31, next: "work" },
+    work:    { es: 0.44, ee: 0.52,  xs: 0.64, xe: 0.72, jump: 0.58, next: "journey" },
+    journey: { es: 0.70, ee: 0.76,  xs: 0.82, xe: 0.88, jump: 0.79, next: "contact" },
+    contact: { es: 0.86, ee: 0.92,  xs: 1.2,  xe: 1.35, jump: 0.97, next: "intro" }
+  };
 
   const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -31,20 +40,25 @@
   let videoUnlocked = false;
   let targetProgress = 0;
   let currentProgress = 0;
+  let scrollVelocity = 0;
   let pendingSeekTime = null;
   let lastSetTime = -1;
   let rafId = null;
   let isDraggingScrubber = false;
 
-  // Floating hover preview spring state
-  const previewState = { active: false, tx: 0, ty: 0, cx: 0, cy: 0, raf: null };
+  // Cursor parallax normalized (-1..1) for subtle 3D depth separation
+  let pointerX = 0;
+  let pointerY = 0;
+  let smoothPX = 0;
+  let smoothPY = 0;
 
   const body = document.body;
   const video = document.getElementById("cinema-video");
   const ambientBg = document.getElementById("cinema-ambient-bg");
   const fallbackImg = document.getElementById("cinema-fallback");
-  const heroSection = document.getElementById("intro");
   const vignette = document.getElementById("cinema-vignette");
+  const atmoCanvas = document.getElementById("atmosphere-canvas");
+  const atmoCtx = atmoCanvas?.getContext("2d");
   const metaTheme = document.getElementById("meta-theme-color");
   const motionToggle = document.getElementById("motion-toggle");
   const motionLabel = motionToggle?.querySelector(".motion-label");
@@ -53,13 +67,13 @@
   const scrubTime = document.getElementById("scrub-time");
   const scrubPhase = document.getElementById("scrub-phase");
   const scrubAction = document.getElementById("scrubber-action");
-  const hoverPreview = document.getElementById("hover-preview");
-  const hoverPreviewImg = document.getElementById("hover-preview-img");
-  const hoverPreviewRole = document.getElementById("hover-preview-role");
-  const hoverPreviewSummary = document.getElementById("hover-preview-summary");
   const announcer = document.getElementById("live-announcer");
+  const beatEls = {};
+  Object.keys(BEATS).forEach((k) => {
+    beatEls[k] = document.getElementById(k);
+  });
 
-  /* ---------------- 1. Hydrate from data.js ---------------- */
+  /* ---------------- 1. Hydrate Content from data.js ---------------- */
   function hydrate() {
     if (!DATA) return;
 
@@ -133,7 +147,7 @@
         ...DATA.projects.map((proj) => {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "ledger-row reveal";
+          btn.className = "ledger-row";
           btn.dataset.category = proj.category;
           btn.dataset.projectId = proj.id;
           btn.setAttribute("aria-label", `Open case study: ${proj.title}`);
@@ -142,24 +156,22 @@
           num.className = "ledger-num";
           num.textContent = proj.index;
 
+          const main = document.createElement("span");
+          main.className = "ledger-main";
           const title = document.createElement("span");
           title.className = "ledger-title";
           title.textContent = proj.title;
-
-          const summary = document.createElement("span");
-          summary.className = "ledger-summary";
-          summary.textContent = proj.summary;
-
           const meta = document.createElement("span");
           meta.className = "ledger-meta";
           meta.textContent = `${proj.categoryLabel} · ${proj.year}`;
+          main.append(title, meta);
 
           const arrow = document.createElement("span");
           arrow.className = "ledger-arrow";
           arrow.setAttribute("aria-hidden", "true");
           arrow.textContent = "↗";
 
-          btn.append(num, title, summary, meta, arrow);
+          btn.append(num, main, arrow);
           return btn;
         })
       );
@@ -174,21 +186,16 @@
           const period = document.createElement("p");
           period.className = "journey-period";
           period.textContent = step.period;
-
-          const middle = document.createElement("div");
           const role = document.createElement("h3");
           role.className = "journey-role";
           role.textContent = step.role;
           const org = document.createElement("p");
           org.className = "journey-org";
           org.textContent = step.org;
-          middle.append(role, org);
-
           const detail = document.createElement("p");
           detail.className = "journey-detail";
           detail.textContent = step.detail;
-
-          li.append(period, middle, detail);
+          li.append(period, role, org, detail);
           return li;
         })
       );
@@ -213,12 +220,22 @@
     }
   }
 
-  /* ---------------- 2. Hardware-Accelerated 24fps Zero-B-Frame Video Scrub Engine ---------------- */
+  /* ---------------- 2. Hardware-Accelerated 24fps Video Scrub Engine ---------------- */
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function clamp01(v) {
+    return Math.max(0, Math.min(1, v));
+  }
+
+  function smoothstep(edge0, edge1, x) {
+    const t = clamp01((x - edge0) / (edge1 - edge0 || 0.0001));
+    return t * t * (3 - 2 * t);
+  }
+
   function lerpRGB(a, b, t) {
-    const r = Math.round(a[0] + (b[0] - a[0]) * t);
-    const g = Math.round(a[1] + (b[1] - a[1]) * t);
-    const bl = Math.round(a[2] + (b[2] - a[2]) * t);
-    return `rgb(${r}, ${g}, ${bl})`;
+    return `rgb(${Math.round(lerp(a[0], b[0], t))}, ${Math.round(lerp(a[1], b[1], t))}, ${Math.round(lerp(a[2], b[2], t))})`;
   }
 
   function updateAmbientSky(p) {
@@ -227,7 +244,7 @@
     while (i < AMBIENT_STOPS.length - 2 && p > AMBIENT_STOPS[i + 1].p) i++;
     const a = AMBIENT_STOPS[i];
     const b = AMBIENT_STOPS[i + 1];
-    const t = Math.max(0, Math.min(1, (p - a.p) / (b.p - a.p || 1)));
+    const t = clamp01((p - a.p) / (b.p - a.p || 1));
     ambientBg.style.setProperty("--sky-top", lerpRGB(a.top, b.top, t));
     ambientBg.style.setProperty("--sky-bot", lerpRGB(a.bot, b.bot, t));
   }
@@ -251,7 +268,6 @@
       video.addEventListener("canplay", markReady, { once: true });
     }
 
-    // Drain latest queued seek immediately when the previous seek lands (zero piling up!)
     video.addEventListener("seeked", () => {
       if (pendingSeekTime !== null && !motionPaused) {
         const next = pendingSeekTime;
@@ -263,13 +279,12 @@
       }
     });
 
-    // Warm up mobile Safari / Chrome hardware decoder cleanly on first user gesture
-    const unlockDecoder = () => {
+    const unlock = () => {
       if (videoUnlocked || motionPaused) return;
       videoUnlocked = true;
-      const playAttempt = video.play();
-      if (playAttempt && typeof playAttempt.then === "function") {
-        playAttempt
+      const promise = video.play();
+      if (promise && typeof promise.then === "function") {
+        promise
           .then(() => {
             video.pause();
             applySeek(currentProgress);
@@ -279,8 +294,8 @@
           });
       }
     };
-    window.addEventListener("touchstart", unlockDecoder, { once: true, passive: true });
-    window.addEventListener("pointerdown", unlockDecoder, { once: true, passive: true });
+    window.addEventListener("touchstart", unlock, { once: true, passive: true });
+    window.addEventListener("pointerdown", unlock, { once: true, passive: true });
   }
 
   function applySeek(progress) {
@@ -288,13 +303,10 @@
     const dur = video.duration;
     if (!dur || !Number.isFinite(dur)) return;
 
-    const clamped = Math.min(0.999, Math.max(0, progress));
-    const targetTime = clamped * dur;
-
+    const targetTime = Math.min(0.999, Math.max(0, progress)) * dur;
     if (Math.abs(targetTime - lastSetTime) < 0.004) return;
 
     if (video.seeking) {
-      // Never stack concurrent H.264 seeks — just remember the freshest target time
       pendingSeekTime = targetTime;
       return;
     }
@@ -304,46 +316,122 @@
     try {
       video.currentTime = targetTime;
     } catch {
-      // Ignore transient NotSupportedError before metadata completes
+      // Ignore transient pre-metadata errors
     }
   }
 
-  /* ---------------- 3. Fluid Scroll Sync + Interactive Timeline Scrubber ---------------- */
+  /* ---------------- 3. Pinned 3D Scene Beats & Fly-Through Depth Zoom ---------------- */
   function maxScrollY() {
     return Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   }
 
   function computeProgress() {
-    return Math.min(1, Math.max(0, window.scrollY / maxScrollY()));
+    return clamp01(window.scrollY / maxScrollY());
   }
 
   function phaseName(p) {
-    if (p < 0.2) return "Dawn";
-    if (p < 0.42) return "Golden Hour";
-    if (p < 0.62) return "Dusk";
-    if (p < 0.82) return "Twilight";
-    return "Starry Night";
+    if (p < 0.19) return "Dawn";
+    if (p < 0.45) return "Golden Hour";
+    if (p < 0.71) return "Twilight";
+    if (p < 0.87) return "Starry Night";
+    return "Horizon";
   }
 
-  function syncUI(p) {
+  function activeBeatId(p) {
+    if (p < 0.18) return "intro";
+    if (p < 0.45) return "about";
+    if (p < 0.71) return "work";
+    if (p < 0.87) return "journey";
+    return "contact";
+  }
+
+  function updateBeats(p) {
+    const useDepth = !motionPaused && !prefersReduced.matches;
+    const isDesktop = finePointer.matches && window.innerWidth >= 928;
+
+    for (const [id, b] of Object.entries(BEATS)) {
+      const el = beatEls[id];
+      if (!el) continue;
+
+      const enter = smoothstep(b.es, b.ee, p);
+      const exit = smoothstep(b.xs, b.xe, p);
+      const alpha = enter * (1 - exit);
+
+      const isVisible = alpha > 0.025;
+      el.style.opacity = alpha.toFixed(3);
+      el.style.visibility = isVisible ? "visible" : "hidden";
+
+      if (alpha > 0.12) {
+        el.removeAttribute("inert");
+        el.removeAttribute("aria-hidden");
+      } else {
+        el.setAttribute("inert", "");
+        el.setAttribute("aria-hidden", "true");
+      }
+
+      if (!isVisible) continue;
+
+      // Normalized depth progress: -1 (entering from behind), 0 (hold), +1 (flying past camera)
+      const depth = exit > 0.001 ? exit : enter - 1;
+      const layer1 = el.querySelector(".depth-layer");
+      const layer2 = el.querySelector(".depth-layer-alt") || el.querySelector(".depth-layer-slow");
+
+      if (useDepth) {
+        const px = smoothPX * 10;
+        const py = smoothPY * 6;
+
+        if (id === "intro") {
+          // Fly-through zoom on Dawn hero title: scales forward + widens tracking as you fly past into the sky
+          const scale = 1 + depth * 0.18;
+          const yOff = depth * -28;
+          const blur = Math.abs(depth) * 7;
+          const track = depth * 0.04;
+          if (layer1) {
+            layer1.style.transform = `translate3d(${(px * -0.5).toFixed(1)}px, ${(yOff + py * -0.4).toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+            layer1.style.letterSpacing = `${(-0.04 + track).toFixed(3)}em`;
+            layer1.style.filter = isDesktop && blur > 0.4 ? `blur(${blur.toFixed(1)}px)` : "";
+          }
+          if (layer2) {
+            layer2.style.transform = `translate3d(${(px * 0.35).toFixed(1)}px, ${(depth * 24).toFixed(1)}px, 0)`;
+          }
+        } else {
+          // All other beats emerge smoothly out of distance (scale 0.93 -> 1.0 -> 1.07)
+          const scale = 1 + depth * 0.075;
+          const blur = Math.abs(depth) * 5;
+          const drift1 = depth * -16;
+          const drift2 = depth * 18;
+          if (layer1) {
+            layer1.style.transform = `translate3d(${(px * -0.45).toFixed(1)}px, ${(drift1 + py * -0.35).toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+            layer1.style.filter = isDesktop && blur > 0.5 ? `blur(${blur.toFixed(1)}px)` : "";
+          }
+          if (layer2) {
+            const altScale = 1 + depth * 0.095;
+            layer2.style.transform = `translate3d(${(px * 0.45).toFixed(1)}px, ${(drift2 + py * 0.35).toFixed(1)}px, 0) scale(${altScale.toFixed(3)})`;
+            layer2.style.filter = isDesktop && blur > 0.5 ? `blur(${(blur * 1.1).toFixed(1)}px)` : "";
+          }
+        }
+      } else {
+        if (layer1) {
+          layer1.style.transform = "";
+          layer1.style.filter = "";
+          layer1.style.letterSpacing = "";
+        }
+        if (layer2) {
+          layer2.style.transform = "";
+          layer2.style.filter = "";
+        }
+      }
+    }
+  }
+
+  function syncChrome(p) {
     const dark = p > 0.14;
     body.classList.toggle("is-dark", dark);
-
     updateAmbientSky(p);
 
-    // Fade Dawn hero smoothly out as the user scrolls past 14% so dark hero links never collide with the dark header
-    if (heroSection) {
-      const heroAlpha = Math.max(0, Math.min(1, 1 - Math.max(0, p - 0.04) * 6.5));
-      heroSection.style.setProperty("--hero-opacity", heroAlpha.toFixed(3));
-    }
-
-    // Subtle edge vignette only — keep the center 1080p film razor-sharp
-    const tint = p < 0.15 ? 0 : Math.min(0.28, (p - 0.15) * 0.36);
-    vignette.style.setProperty("--vig-tint", tint.toFixed(3));
-
-    if (metaTheme) {
-      metaTheme.setAttribute("content", dark ? "#0B121D" : "#EFF1F3");
-    }
+    const tint = p < 0.15 ? 0 : Math.min(0.28, (p - 0.15) * 0.34);
+    vignette?.style.setProperty("--vig-tint", tint.toFixed(3));
+    metaTheme?.setAttribute("content", dark ? "#0B121D" : "#EFF1F3");
 
     if (scrubTime) {
       const secs = Math.min(10, Math.round(p * 10));
@@ -354,43 +442,163 @@
     if (scrubberRange && !isDraggingScrubber) {
       scrubberRange.value = String(Math.round(p * 1000));
     }
+
+    const active = activeBeatId(p);
+    document.querySelectorAll(".nav-link").forEach((link) => {
+      const match = link.dataset.beat === active;
+      link.classList.toggle("is-active", match);
+      if (match) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    });
+    document.querySelectorAll(".beat-dot").forEach((dot) => {
+      const match = dot.dataset.beat === active;
+      dot.classList.toggle("is-active", match);
+      if (match) dot.setAttribute("aria-current", "location");
+      else dot.removeAttribute("aria-current");
+    });
+
     if (scrubAction) {
-      if (p > 0.88) {
-        scrubAction.textContent = "Top ↑";
-        scrubAction.href = "#intro";
-      } else {
-        scrubAction.textContent = "Scroll ↓";
-        scrubAction.href = p < 0.18 ? "#about" : p < 0.45 ? "#work" : "#contact";
+      const next = BEATS[active].next;
+      scrubAction.dataset.beat = next;
+      scrubAction.textContent = active === "contact" ? "Dawn ↑" : "Next ↓";
+    }
+  }
+
+  /* ---------------- 4. Subtle Foreground 3D Atmosphere Canvas ---------------- */
+  const PARTICLES = Array.from({ length: 38 }, (_, i) => ({
+    x: Math.random(),
+    y: Math.random(),
+    r: i < 12 ? 1.8 + Math.random() * 2.2 : 0.7 + Math.random() * 1.4,
+    vx: 0.004 + Math.random() * 0.01,
+    vy: -0.005 - Math.random() * 0.012,
+    phase: Math.random() * Math.PI * 2,
+    depth: 0.4 + Math.random() * 1.1
+  }));
+
+  function resizeAtmo() {
+    if (!atmoCanvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    atmoCanvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+    atmoCanvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+  }
+
+  let lastAtmoTime = 0;
+  function renderAtmosphere(ts) {
+    if (!atmoCtx || !atmoCanvas || motionPaused) return;
+    const dt = lastAtmoTime ? Math.min(0.05, (ts - lastAtmoTime) / 1000) : 0.016;
+    lastAtmoTime = ts;
+
+    const w = atmoCanvas.width;
+    const h = atmoCanvas.height;
+    atmoCtx.clearRect(0, 0, w, h);
+
+    const p = currentProgress;
+    // Weights for Dawn mist / Golden dust motes / Night fireflies & faint foreground stars
+    const dawnW = 1 - smoothstep(0.12, 0.3, p);
+    const goldW = smoothstep(0.14, 0.28, p) * (1 - smoothstep(0.45, 0.62, p));
+    const nightW = smoothstep(0.46, 0.68, p);
+
+    for (let i = 0; i < PARTICLES.length; i++) {
+      const pt = PARTICLES[i];
+      pt.x += (pt.vx * dt * (0.6 + dawnW * 0.8)) + scrollVelocity * 0.0005 * pt.depth;
+      pt.y += pt.vy * dt * (goldW + nightW * 0.65);
+
+      if (pt.x > 1.08) pt.x = -0.08;
+      if (pt.x < -0.08) pt.x = 1.08;
+      if (pt.y < -0.05) pt.y = 1.05;
+      if (pt.y > 1.05) pt.y = -0.05;
+
+      const twinkle = 0.55 + 0.45 * Math.sin(ts * 0.0018 + pt.phase);
+      const px = (pt.x - smoothPX * 0.025 * pt.depth) * w;
+      const py = (pt.y - smoothPY * 0.02 * pt.depth) * h;
+
+      if (dawnW > 0.05 && i < 8) {
+        // Soft wide translucent Dawn mist wisps drifting along lower clouds
+        const wy = (0.58 + (i / 8) * 0.38) * h;
+        const rad = w * (0.14 + (i % 3) * 0.05);
+        const grad = atmoCtx.createRadialGradient(px, wy, 0, px, wy, rad);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${(0.09 * dawnW).toFixed(3)})`);
+        grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+        atmoCtx.fillStyle = grad;
+        atmoCtx.beginPath();
+        atmoCtx.arc(px, wy, rad, 0, Math.PI * 2);
+        atmoCtx.fill();
+      }
+
+      if (goldW > 0.05 && i >= 6 && i < 28) {
+        // Warm golden sunlit dust motes
+        const alpha = 0.38 * goldW * twinkle;
+        const rad = pt.r * 2.2;
+        const g = atmoCtx.createRadialGradient(px, py, 0, px, py, rad * 2);
+        g.addColorStop(0, `rgba(255, 224, 170, ${alpha.toFixed(3)})`);
+        g.addColorStop(1, "rgba(255, 200, 120, 0)");
+        atmoCtx.fillStyle = g;
+        atmoCtx.beginPath();
+        atmoCtx.arc(px, py, rad * 2, 0, Math.PI * 2);
+        atmoCtx.fill();
+      }
+
+      if (nightW > 0.05) {
+        // Delicate warm fireflies low near the grass & faint celestial specks above
+        const isFirefly = i < 14;
+        const fy = isFirefly ? (0.58 + ((i * 7) % 10) * 0.036) * h + Math.sin(ts * 0.001 + pt.phase) * 14 : py;
+        const alpha = (isFirefly ? 0.55 : 0.25) * nightW * twinkle;
+        const rad = isFirefly ? pt.r * 1.9 : pt.r * 0.9;
+        const g = atmoCtx.createRadialGradient(px, fy, 0, px, fy, rad * (isFirefly ? 3.2 : 1.8));
+        if (isFirefly) {
+          g.addColorStop(0, `rgba(246, 214, 148, ${alpha.toFixed(3)})`);
+          g.addColorStop(1, "rgba(246, 214, 148, 0)");
+        } else {
+          g.addColorStop(0, `rgba(225, 236, 255, ${alpha.toFixed(3)})`);
+          g.addColorStop(1, "rgba(225, 236, 255, 0)");
+        }
+        atmoCtx.fillStyle = g;
+        atmoCtx.beginPath();
+        atmoCtx.arc(px, fy, rad * (isFirefly ? 3.2 : 1.8), 0, Math.PI * 2);
+        atmoCtx.fill();
       }
     }
   }
 
-  function tick() {
-    const diff = targetProgress - currentProgress;
-    if (Math.abs(diff) > 0.0005) {
-      // Responsive damping that stays crisp on both tiny slow scrolls and big flicks
-      currentProgress += diff * 0.24;
-      applySeek(currentProgress);
-      syncUI(currentProgress);
-      rafId = requestAnimationFrame(tick);
+  /* ---------------- 5. Unified Smooth Animation Loop ---------------- */
+  let lastScrollPos = 0;
+  function mainLoop(ts) {
+    const prev = currentProgress;
+    currentProgress += (targetProgress - currentProgress) * (motionPaused ? 1 : 0.16);
+    scrollVelocity = (currentProgress - prev) * 60;
+    smoothPX += (pointerX - smoothPX) * 0.08;
+    smoothPY += (pointerY - smoothPY) * 0.08;
+
+    applySeek(currentProgress);
+    updateBeats(currentProgress);
+    syncChrome(currentProgress);
+
+    if (!motionPaused) {
+      renderAtmosphere(ts);
+      rafId = requestAnimationFrame(mainLoop);
     } else {
-      currentProgress = targetProgress;
-      applySeek(currentProgress);
-      syncUI(currentProgress);
+      updateFallbackImage(currentProgress);
       rafId = null;
     }
+  }
+
+  function kickLoop() {
+    if (motionPaused) {
+      currentProgress = targetProgress;
+      updateBeats(currentProgress);
+      syncChrome(currentProgress);
+      updateFallbackImage(currentProgress);
+      return;
+    }
+    if (!rafId) rafId = requestAnimationFrame(mainLoop);
   }
 
   function onScroll() {
     if (isDraggingScrubber) return;
     targetProgress = computeProgress();
-    if (motionPaused) {
-      currentProgress = targetProgress;
-      syncUI(targetProgress);
-      updateFallbackImage(targetProgress);
-      return;
-    }
-    if (!rafId) rafId = requestAnimationFrame(tick);
+    const diff = targetProgress - lastScrollPos;
+    lastScrollPos = targetProgress;
+    if (Math.abs(diff) > 0) kickLoop();
   }
 
   function updateFallbackImage(p) {
@@ -406,15 +614,34 @@
     }
   }
 
+  function jumpToBeat(beatKey) {
+    const b = BEATS[beatKey];
+    if (!b) return;
+    const y = b.jump * maxScrollY();
+    window.scrollTo({ top: y, behavior: motionPaused ? "instant" : "smooth" });
+  }
+
+  // Hook up every [data-beat] nav link, dot, hero link, mobile sheet link, and scrubber Next button
+  document.addEventListener("click", (e) => {
+    const trigger = e.target.closest?.("[data-beat]");
+    if (!trigger) return;
+    if (trigger.classList.contains("beat")) return; // ignore section clicks
+    e.preventDefault();
+    const key = trigger.dataset.beat;
+    document.getElementById("mobile-menu")?.close();
+    jumpToBeat(key);
+  });
+
   if (scrubberRange) {
     const scrubTo = () => {
       const p = Number(scrubberRange.value) / 1000;
       targetProgress = p;
       currentProgress = p;
       window.scrollTo({ top: p * maxScrollY(), behavior: "instant" });
-      if (!motionPaused) applySeek(p);
-      else updateFallbackImage(p);
-      syncUI(p);
+      applySeek(p);
+      updateBeats(p);
+      syncChrome(p);
+      updateFallbackImage(p);
     };
     scrubberRange.addEventListener("pointerdown", () => (isDraggingScrubber = true));
     scrubberRange.addEventListener("input", scrubTo);
@@ -425,7 +652,7 @@
     body.classList.toggle("reduced-motion", motionPaused);
     if (!motionToggle) return;
     motionToggle.classList.toggle("is-paused", motionPaused);
-    const label = motionPaused ? "Resume scroll animation" : "Pause scroll animation";
+    const label = motionPaused ? "Resume cinematic motion" : "Pause cinematic motion";
     motionToggle.setAttribute("aria-label", label);
     motionToggle.setAttribute("title", label);
     if (motionLabel) motionLabel.textContent = motionPaused ? "Paused" : "Motion";
@@ -445,141 +672,43 @@
         rafId = null;
       }
       pendingSeekTime = null;
+      atmoCtx?.clearRect(0, 0, atmoCanvas.width, atmoCanvas.height);
       updateFallbackImage(currentProgress);
-      announce("Scroll animation paused.");
+      updateBeats(currentProgress);
+      announce("Cinematic motion paused.");
     } else {
-      if (fallbackImg) fallbackImg.src = "assets/poster-day.webp";
-      applySeek(currentProgress);
-      announce("Scroll animation resumed.");
+      lastAtmoTime = 0;
+      kickLoop();
+      announce("Cinematic motion resumed.");
     }
   });
 
   prefersReduced.addEventListener("change", (e) => {
     motionPaused = e.matches;
     updateMotionUI();
-    if (!motionPaused) applySeek(currentProgress);
+    kickLoop();
   });
 
-  /* ---------------- 4. Single-Active Navigation Tracking ---------------- */
-  function setupNavSpy() {
-    const ids = ["intro", "about", "work", "journey", "contact"];
-    const sections = ids.map((id) => document.getElementById(id)).filter(Boolean);
-    const navLinks = document.querySelectorAll(".nav-link");
-    const ratios = new Map(ids.map((id) => [id, 0]));
-
-    const apply = (activeId) => {
-      navLinks.forEach((link) => {
-        const match = link.getAttribute("href") === `#${activeId}`;
-        link.classList.toggle("is-active", match);
-        if (match) link.setAttribute("aria-current", "location");
-        else link.removeAttribute("aria-current");
-      });
-    };
-
-    const pick = () => {
-      if (window.scrollY < 140) {
-        apply("intro");
-        return;
-      }
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 48) {
-        apply("contact");
-        return;
-      }
-      let bestId = "intro";
-      let best = -1;
-      for (const [id, r] of ratios.entries()) {
-        if (r > best) {
-          best = r;
-          bestId = id;
-        }
-      }
-      apply(bestId);
-    };
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((en) => ratios.set(en.target.id, en.isIntersecting ? en.intersectionRatio : 0));
-        pick();
+  if (finePointer.matches) {
+    window.addEventListener(
+      "pointermove",
+      (e) => {
+        pointerX = (e.clientX / window.innerWidth) * 2 - 1;
+        pointerY = (e.clientY / window.innerHeight) * 2 - 1;
       },
-      { rootMargin: "-25% 0px -35% 0px", threshold: [0, 0.25, 0.5, 0.75, 1] }
+      { passive: true }
     );
-    sections.forEach((s) => observer.observe(s));
-    window.addEventListener("scroll", pick, { passive: true });
-    pick();
   }
 
-  /* ---------------- 5. Cursor-Following Preview & Magnetic Links ---------------- */
-  function setupHoverPreview() {
-    if (!finePointer.matches || !hoverPreview) return;
-
-    const animatePreview = () => {
-      previewState.cx += (previewState.tx - previewState.cx) * 0.14;
-      previewState.cy += (previewState.ty - previewState.cy) * 0.14;
-      const dx = previewState.tx - previewState.cx;
-      const tilt = Math.max(-5, Math.min(5, dx * 0.04));
-      hoverPreview.style.transform = `translate3d(${previewState.cx.toFixed(1)}px, ${previewState.cy.toFixed(1)}px, 0) rotate(${tilt.toFixed(2)}deg)`;
-      if (previewState.active || Math.abs(dx) > 0.5) {
-        previewState.raf = requestAnimationFrame(animatePreview);
-      } else {
-        previewState.raf = null;
-      }
-    };
-
-    const ledger = document.getElementById("projects-ledger");
-    ledger?.addEventListener("pointermove", (e) => {
-      if (motionPaused) return;
-      const row = e.target.closest?.(".ledger-row");
-      if (!row) return;
-      const proj = DATA.projects.find((p) => p.id === row.dataset.projectId);
-      if (!proj) return;
-
-      const offsetX = e.clientX + 26 + 336 > window.innerWidth ? e.clientX - 360 : e.clientX + 26;
-      const offsetY = Math.max(24, Math.min(window.innerHeight - 280, e.clientY - 120));
-      previewState.tx = offsetX;
-      previewState.ty = offsetY;
-
-      if (!previewState.active) {
-        previewState.cx = offsetX;
-        previewState.cy = offsetY;
-        previewState.active = true;
-        hoverPreview.classList.add("is-visible");
-      }
-
-      const bg = THEME_PREVIEWS[proj.theme] || "assets/poster-night.webp";
-      hoverPreviewImg.style.backgroundImage = `url("${bg}")`;
-      hoverPreviewRole.textContent = `${proj.role} · ${proj.year}`;
-      hoverPreviewSummary.textContent = proj.stack.join(" · ");
-
-      if (!previewState.raf) previewState.raf = requestAnimationFrame(animatePreview);
-    });
-
-    ledger?.addEventListener("pointerleave", () => {
-      previewState.active = false;
-      hoverPreview.classList.remove("is-visible");
-    });
-  }
-
-  function setupMagnetics() {
-    if (!finePointer.matches || prefersReduced.matches) return;
-    document.querySelectorAll(".magnetic").forEach((el) => {
-      el.addEventListener("pointermove", (e) => {
-        if (motionPaused) return;
-        const r = el.getBoundingClientRect();
-        const x = (e.clientX - (r.left + r.width / 2)) * 0.14;
-        const y = (e.clientY - (r.top + r.height / 2)) * 0.2;
-        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-      });
-      el.addEventListener("pointerleave", () => {
-        el.style.transform = "";
-      });
-    });
-  }
-
-  /* ---------------- 6. Filter Links + Native Slide-Over Drawers ---------------- */
+  /* ---------------- 6. Work Filters, Right-Side Peek Plate & Drawers ---------------- */
   function setupFiltersAndDrawers() {
     const projectDialog = document.getElementById("project-dialog");
     const inquiryDialog = document.getElementById("inquiry-drawer");
     const mobileMenu = document.getElementById("mobile-menu");
+    const peekPlate = document.getElementById("work-peek-plate");
+    const peekImg = document.getElementById("work-peek-img");
+    const peekRole = document.getElementById("work-peek-role");
+    const peekSummary = document.getElementById("work-peek-summary");
 
     if (!("closedBy" in HTMLDialogElement.prototype)) {
       const outside = (e, dlg) => {
@@ -600,10 +729,6 @@
       document.getElementById("inquiry-open")?.addEventListener("click", () => inquiryDialog?.showModal());
     }
 
-    mobileMenu?.querySelectorAll("a").forEach((a) => {
-      a.addEventListener("click", () => mobileMenu.close());
-    });
-
     const filterBtns = document.querySelectorAll(".filter-link");
     filterBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -623,7 +748,23 @@
       });
     });
 
-    document.getElementById("projects-ledger")?.addEventListener("click", (e) => {
+    const ledger = document.getElementById("projects-ledger");
+    ledger?.addEventListener("pointerover", (e) => {
+      const row = e.target.closest?.(".ledger-row");
+      if (!row || !peekPlate) return;
+      const proj = DATA.projects.find((p) => p.id === row.dataset.projectId);
+      if (!proj) return;
+      peekImg.style.backgroundImage = `url("${THEME_PREVIEWS[proj.theme] || "assets/poster-night.webp"}")`;
+      peekRole.textContent = `${proj.role} · ${proj.year}`;
+      peekSummary.textContent = proj.summary;
+      peekPlate.classList.add("is-visible");
+    });
+
+    ledger?.addEventListener("pointerleave", () => {
+      peekPlate?.classList.remove("is-visible");
+    });
+
+    ledger?.addEventListener("click", (e) => {
       const row = e.target.closest?.(".ledger-row");
       if (!row || !projectDialog) return;
       const proj = DATA.projects.find((p) => p.id === row.dataset.projectId);
@@ -640,8 +781,7 @@
       document.getElementById("dialog-outcome").textContent = proj.outcome;
 
       const visual = document.getElementById("dialog-visual");
-      const bg = THEME_PREVIEWS[proj.theme] || "assets/poster-night.webp";
-      visual.style.backgroundImage = `url("${bg}")`;
+      visual.style.backgroundImage = `url("${THEME_PREVIEWS[proj.theme] || "assets/poster-night.webp"}")`;
 
       const live = document.getElementById("dialog-live");
       const repo = document.getElementById("dialog-repo");
@@ -650,8 +790,7 @@
       live.textContent = proj.liveUrl === "#" ? "Live Demo (Placeholder) ↗" : "View Live Site ↗";
       repo.textContent = proj.repoUrl === "#" ? "Source Code (Placeholder) ↗" : "View Source ↗";
 
-      hoverPreview?.classList.remove("is-visible");
-      previewState.active = false;
+      peekPlate?.classList.remove("is-visible");
       projectDialog.showModal();
     });
 
@@ -660,31 +799,7 @@
     });
   }
 
-  /* ---------------- 7. Reveal Fallback & Contact Actions ---------------- */
-  function setupRevealFallback() {
-    if (
-      CSS.supports("(animation-timeline: view()) and (animation-range: entry)") ||
-      prefersReduced.matches
-    ) {
-      return;
-    }
-    const items = document.querySelectorAll(".reveal");
-    items.forEach((el) => el.classList.add("is-pending"));
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((en) => {
-          if (en.isIntersecting) {
-            en.target.classList.add("is-visible");
-            en.target.classList.remove("is-pending");
-            observer.unobserve(en.target);
-          }
-        });
-      },
-      { threshold: 0.1 }
-    );
-    items.forEach((el) => observer.observe(el));
-  }
-
+  /* ---------------- 7. Contact Actions ---------------- */
   function setupContact() {
     const copyBtn = document.getElementById("copy-email-btn");
     const feedback = document.getElementById("copy-feedback");
@@ -728,25 +843,26 @@
   hydrate();
   updateMotionUI();
   setupVideo();
+  resizeAtmo();
 
   targetProgress = computeProgress();
   currentProgress = targetProgress;
-  syncUI(currentProgress);
+  updateBeats(currentProgress);
+  syncChrome(currentProgress);
 
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener(
     "resize",
     () => {
+      resizeAtmo();
       targetProgress = computeProgress();
-      syncUI(currentProgress);
+      updateBeats(currentProgress);
+      syncChrome(currentProgress);
     },
     { passive: true }
   );
 
-  setupNavSpy();
-  setupHoverPreview();
-  setupMagnetics();
   setupFiltersAndDrawers();
-  setupRevealFallback();
   setupContact();
+  kickLoop();
 })();
